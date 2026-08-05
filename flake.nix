@@ -83,7 +83,7 @@
           docsAndSdist = pkgs.linkFarm "${pname}-docsAndSdist" { inherit docs sdist; };
         in
         {
-          formatter.${system} = pkgs.nixpkgs-fmt;
+          formatter.${system} = pkgs.treefmt;
           legacyPackages.${system} = pkgs;
           packages.${system}.default = pkgs.symlinkJoin {
             name = "${pname}-all";
@@ -95,11 +95,12 @@
               ${ghcName} = hp.shellFor {
                 packages = ps: map (pname: ps.${pname}) pnames;
                 nativeBuildInputs = with pkgs'; with haskellPackages; [
-                  cabal-install
                   cabal-gild
+                  cabal-install
                   fourmolu
-                ] ++ lib.optionals (lib.versionAtLeast (lib.getVersion hp.ghc) "9.4") [
                   hp.haskell-language-server
+                  nixpkgs-fmt
+                  treefmt
                 ];
               };
             });

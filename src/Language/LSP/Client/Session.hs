@@ -161,8 +161,7 @@ handleServerMessage (FromServerMess SMethod_WorkspaceApplyEdit r) = liftSession 
             >>= liftIO
                 . flip
                     modifyTVarIO
-                    ( vfsMap . ix (toNormalizedUri _uri) %~ ((lsp_version .~ _version) . (file_version +~ 1))
-                    )
+                    (vfsMap . ix (toNormalizedUri _uri) %~ ((lsp_version .~ _version) . (file_version +~ 1)))
     sendResponse
         r
         $ Right
@@ -328,8 +327,7 @@ receiveNotification method notificationCallback =
             >>= liftIO
                 . flip
                     modifyTVarIO
-                    ( appendNotificationCallback method NotificationCallback{..}
-                    )
+                    (appendNotificationCallback method NotificationCallback{..})
 
 {- | Clears the registered callback for the given notification method, if any.
 If multiple callbacks have been registered, this clears /all/ of them.
@@ -345,8 +343,7 @@ clearNotificationCallback method =
             >>= liftIO
                 . flip
                     modifyTVarIO
-                    ( removeNotificationCallback method
-                    )
+                    (removeNotificationCallback method)
 
 -- | Queues a message to be sent to the server at the client's earliest convenience.
 sendMessage :: (MonadSession m) => FromClientMessage -> m ()
