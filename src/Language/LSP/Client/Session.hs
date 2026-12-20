@@ -161,7 +161,7 @@ handleServerMessage (FromServerMess SMethod_WorkspaceApplyEdit r) = liftSession 
             >>= liftIO
                 . flip
                     modifyTVarIO
-                    (vfsMap . ix (toNormalizedUri _uri) %~ ((lsp_version .~ _version) . (file_version +~ 1)))
+                    (openVirtualFile (toNormalizedUri _uri) %~ ((lsp_version .~ _version) . (file_version +~ 1)))
     sendResponse
         r
         $ Right
@@ -176,7 +176,7 @@ handleServerMessage (FromServerMess SMethod_WorkspaceApplyEdit r) = liftSession 
 
     checkIfNeedsOpened :: Uri -> Session ()
     checkIfNeedsOpened uri = do
-        isOpen <- asks vfs >>= liftIO . readTVarIO <&> has (vfsMap . ix (toNormalizedUri uri))
+        isOpen <- asks vfs >>= liftIO . readTVarIO <&> has (openVirtualFile (toNormalizedUri uri))
 
         -- if its not open, open it
         unless isOpen $ do
@@ -493,17 +493,31 @@ getDocUri file = liftSession $ do
     rootDir <- asks rootDir
     pure . filePathToUri $ rootDir </> file
 
+openVirtualFile :: NormalizedUri -> Traversal' VFS VirtualFile
+#if MIN_VERSION_lsp(2,8,0)
+openVirtualFile uri = vfsMap . ix uri . _Open
+#else
+openVirtualFile uri = vfsMap . ix uri
+#endif
+
+openVirtualFiles :: VFS -> [(NormalizedUri, VirtualFile)]
+#if MIN_VERSION_lsp(2,8,0)
+openVirtualFiles vfs = [(nuri, vf) | (nuri, Open vf) <- Map.toList (vfs ^. vfsMap)]
+#else
+openVirtualFiles vfs = Map.toList (vfs ^. vfsMap)
+#endif
+
 -- | The current text contents of a document.
 documentContents :: (MonadSession m) => TextDocumentIdentifier -> m (Maybe Rope)
 documentContents TextDocumentIdentifier{_uri} = liftSession $ do
     vfs <- asks vfs >>= liftIO . readTVarIO
-    pure $ vfs ^? vfsMap . ix (toNormalizedUri _uri) . to _file_text
+    pure $ vfs ^? openVirtualFile (toNormalizedUri _uri) . to _file_text
 
 -- | Adds the current version to the document, as tracked by the session.
 getVersionedDoc :: (MonadSession m) => TextDocumentIdentifier -> m VersionedTextDocumentIdentifier
 getVersionedDoc TextDocumentIdentifier{_uri} = liftSession $ do
     vfs <- asks vfs >>= liftIO . readTVarIO
-    let _version = fromMaybe 0 $ vfs ^? vfsMap . ix (toNormalizedUri _uri) . to virtualFileVersion
+    let _version = fromMaybe 0 $ vfs ^? openVirtualFile (toNormalizedUri _uri) . to virtualFileVersion
     pure VersionedTextDocumentIdentifier{..}
 
 -- | Get all the versioned documents tracked by the session.
@@ -511,7 +525,7 @@ getAllVersionedDocs :: (MonadSession m) => m [VersionedTextDocumentIdentifier]
 getAllVersionedDocs = liftSession $ do
     vfs <- asks vfs >>= liftIO . readTVarIO
     pure $
-        Map.toList (vfs ^. vfsMap) <&> \(nuri, vf) ->
+        openVirtualFiles vfs <&> \(nuri, vf) ->
             VersionedTextDocumentIdentifier
                 { _uri = fromNormalizedUri nuri
                 , _version = virtualFileVersion vf
